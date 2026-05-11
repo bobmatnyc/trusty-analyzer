@@ -98,6 +98,12 @@ MCP tools (moved off trusty-search-mcp):
 - `complexity_hotspots`, `find_smells`, `analyze_quality` → trusty-analyzer-mcp
   (stub; full wiring is TODO)
 
+## Installation
+
+```bash
+cargo install trusty-analyzer
+```
+
 ## Open follow-ups
 
 - Port `concept_cluster`, `ner`, and `scip_ingest` once the upstream
