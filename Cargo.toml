@@ -27,7 +27,7 @@ trusty-contracts = "0.1.0"
 trusty-embedder = "0.1.1"
 redb = "2.6"
 sha2 = "0.10"
-dirs = "5"
+dirs = "6"
 fs4 = { version = "0.8", features = ["sync"] }
 ndarray = "0.15"
 linfa = "0.7"
