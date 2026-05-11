@@ -1,0 +1,20 @@
+[package]
+name = "trusty-analyzer-core"
+version = "0.1.0"
+edition = "2021"
+description = "Core analysis library for trusty-analyzer: complexity, code smells, git blame, facts store"
+license = "MIT"
+repository = "https://github.com/bobmatnyc/trusty-analyzer"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+redb = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

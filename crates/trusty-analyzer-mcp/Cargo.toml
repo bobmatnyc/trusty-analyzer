@@ -1,0 +1,18 @@
+[package]
+name = "trusty-analyzer-mcp"
+version = "0.1.0"
+edition = "2021"
+description = "MCP server for trusty-analyzer: exposes complexity_hotspots, find_smells, analyze_quality tools"
+license = "MIT"
+repository = "https://github.com/bobmatnyc/trusty-analyzer"
+
+[dependencies]
+trusty-common = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+async-trait = { workspace = true }
+reqwest = { workspace = true }

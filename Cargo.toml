@@ -1,0 +1,55 @@
+[workspace]
+members = [
+    "crates/trusty-analyzer-core",
+    "crates/trusty-analyzer-service",
+    "crates/trusty-analyzer-mcp",
+    ".",
+]
+resolver = "2"
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+async-trait = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+dashmap = "5"
+axum = "0.8"
+tower-http = { version = "0.6", features = ["cors", "trace", "compression-gzip"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+clap = { version = "4", features = ["derive", "env"] }
+trusty-common = { version = "0.1.2", features = ["axum-server"] }
+redb = "2.6"
+sha2 = "0.10"
+dirs = "5"
+fs4 = { version = "0.8", features = ["sync"] }
+
+[package]
+name = "trusty-analyzer"
+version = "0.1.0"
+edition = "2021"
+description = "Code analysis sidecar daemon for trusty-search: complexity, smells, facts, blame"
+license = "MIT"
+repository = "https://github.com/bobmatnyc/trusty-analyzer"
+
+[[bin]]
+name = "trusty-analyzer"
+path = "src/main.rs"
+
+[dependencies]
+trusty-analyzer-core = { version = "0.1.0", path = "crates/trusty-analyzer-core" }
+trusty-analyzer-service = { version = "0.1.0", path = "crates/trusty-analyzer-service" }
+trusty-common = { workspace = true }
+axum = { workspace = true }
+tokio = { workspace = true }
+clap = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+dirs = { workspace = true }
