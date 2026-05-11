@@ -29,7 +29,7 @@ redb = "2.6"
 sha2 = "0.10"
 dirs = "5"
 fs4 = { version = "0.8", features = ["sync"] }
-ndarray = "0.15"
+ndarray = "0.17"
 linfa = "0.7"
 linfa-clustering = "0.7"
 
