@@ -5,6 +5,10 @@ edition = "2021"
 description = "MCP server for trusty-analyzer: exposes complexity_hotspots, find_smells, analyze_quality tools"
 license = "MIT"
 repository = "https://github.com/bobmatnyc/trusty-analyzer"
+homepage = "https://github.com/bobmatnyc/trusty-analyzer"
+keywords = ["mcp", "code-analysis", "claude"]
+categories = ["development-tools", "command-line-utilities"]
+exclude = ["target/", ".claude*", "tests/fixtures/"]
 
 [dependencies]
 trusty-common = { workspace = true }

@@ -5,6 +5,10 @@ edition = "2021"
 description = "Core analysis library for trusty-analyzer: complexity, code smells, git blame, facts store"
 license = "MIT"
 repository = "https://github.com/bobmatnyc/trusty-analyzer"
+homepage = "https://github.com/bobmatnyc/trusty-analyzer"
+keywords = ["code-analysis", "static-analysis", "complexity"]
+categories = ["development-tools", "command-line-utilities"]
+exclude = ["target/", ".claude*", "tests/fixtures/"]
 
 [dependencies]
 serde = { workspace = true }

@@ -5,6 +5,10 @@ edition = "2021"
 description = "HTTP sidecar daemon for trusty-analyzer: serves analysis endpoints over chunks pulled from trusty-search"
 license = "MIT"
 repository = "https://github.com/bobmatnyc/trusty-analyzer"
+homepage = "https://github.com/bobmatnyc/trusty-analyzer"
+keywords = ["code-analysis", "http", "daemon"]
+categories = ["development-tools", "command-line-utilities"]
+exclude = ["target/", ".claude*", "tests/fixtures/"]
 
 [dependencies]
 trusty-analyzer-core = { version = "0.1.0", path = "../trusty-analyzer-core" }

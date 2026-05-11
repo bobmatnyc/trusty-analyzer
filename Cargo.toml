@@ -23,8 +23,8 @@ tower-http = { version = "0.6", features = ["cors", "trace", "compression-gzip"]
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
 clap = { version = "4", features = ["derive", "env"] }
 trusty-common = { version = "0.1.2", features = ["axum-server"] }
-trusty-contracts = { path = "../trusty-common/crates/trusty-contracts" }
-trusty-embedder = { path = "../trusty-common/crates/trusty-embedder" }
+trusty-contracts = "0.1.0"
+trusty-embedder = "0.1.1"
 redb = "2.6"
 sha2 = "0.10"
 dirs = "5"
@@ -40,6 +40,10 @@ edition = "2021"
 description = "Code analysis sidecar daemon for trusty-search: complexity, smells, facts, blame"
 license = "MIT"
 repository = "https://github.com/bobmatnyc/trusty-analyzer"
+homepage = "https://github.com/bobmatnyc/trusty-analyzer"
+keywords = ["code-analysis", "static-analysis", "cli"]
+categories = ["development-tools", "command-line-utilities"]
+exclude = ["target/", ".claude*", "tests/fixtures/"]
 
 [[bin]]
 name = "trusty-analyzer"
