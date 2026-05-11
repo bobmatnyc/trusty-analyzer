@@ -15,6 +15,25 @@ tracing = { workspace = true }
 chrono = { workspace = true }
 redb = { workspace = true }
 sha2 = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+dirs = { workspace = true }
+trusty-contracts = { workspace = true }
+trusty-embedder = { workspace = true }
+ndarray = { workspace = true }
+linfa = { workspace = true }
+linfa-clustering = { workspace = true }
+
+# Optional ONNX NER. Stays inert unless `--features ner` is set AND the model
+# file `~/.trusty-analyzer/models/ner.onnx` is present at runtime.
+ort = { version = "2.0.0-rc.12", optional = true }
+tokenizers = { version = "0.21", optional = true, default-features = false, features = ["onig"] }
+
+[features]
+default = []
+ner = ["dep:ort", "dep:tokenizers"]
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { workspace = true, features = ["macros", "rt"] }
+trusty-embedder = { workspace = true, features = ["test-support"] }

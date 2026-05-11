@@ -28,7 +28,12 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use trusty_analyzer_core::complexity::{compute_complexity, ComplexityGrade, ComplexityMetrics};
+use trusty_analyzer_core::concept_cluster::cluster_concepts_from_contents;
 use trusty_analyzer_core::facts::{FactRecord, FactStore};
+use trusty_analyzer_core::ner::{extract_doc_comments, NerExtractor};
+use trusty_analyzer_core::scip_ingest::{CodeEntityIndex, ScipEdge, ScipEntityRef, ScipIndex};
+use trusty_contracts::EdgeKind;
+use trusty_embedder::FastEmbedder;
 
 use crate::chunk::UpstreamChunk;
 use crate::client::TrustySearchClient;
@@ -44,6 +49,11 @@ pub struct AnalyzerAppState {
     /// return 503 in that window but `/health` and `/facts*` stay green.
     pub upstream: Option<TrustySearchClient>,
     pub started_at: Instant,
+    /// Lazily-initialised embedder used by `/analyze/concept-cluster`. We
+    /// avoid paying the fastembed model-load cost at boot for daemons that
+    /// never hit the concept endpoint; the first call eats the load, all
+    /// subsequent calls share the warm model.
+    embedder: Arc<tokio::sync::OnceCell<Arc<FastEmbedder>>>,
 }
 
 impl AnalyzerAppState {
@@ -52,7 +62,24 @@ impl AnalyzerAppState {
             facts,
             upstream,
             started_at: Instant::now(),
+            embedder: Arc::new(tokio::sync::OnceCell::new()),
         }
+    }
+
+    /// Return a shared embedder handle, initialising on first call. Errors
+    /// from `FastEmbedder::new` are surfaced; subsequent callers see them as a
+    /// 503 (initialisation failed) until the daemon restarts.
+    async fn embedder(&self) -> Result<Arc<FastEmbedder>, StatusCode> {
+        self.embedder
+            .get_or_try_init(|| async {
+                let e = FastEmbedder::new().await.map_err(|err| {
+                    tracing::warn!("failed to init FastEmbedder: {err:#}");
+                    StatusCode::SERVICE_UNAVAILABLE
+                })?;
+                Ok(Arc::new(e))
+            })
+            .await
+            .cloned()
     }
 }
 
@@ -75,6 +102,15 @@ pub fn build_router(state: AnalyzerAppState) -> Router {
         .route("/analyze/{id}/quality", get(quality_handler))
         .route("/facts", get(list_facts_handler).post(upsert_fact_handler))
         .route("/facts/{id}", delete(delete_fact_handler))
+        .route(
+            "/analyze/concept-cluster",
+            axum::routing::post(concept_cluster_handler),
+        )
+        .route("/analyze/ner", axum::routing::post(ner_handler))
+        .route(
+            "/analyze/scip-ingest",
+            axum::routing::post(scip_ingest_handler),
+        )
         .with_state(Arc::new(state));
     trusty_common::server::with_standard_middleware(router)
 }
@@ -266,6 +302,123 @@ async fn delete_fact_handler(
     Ok(Json(serde_json::json!({ "id": id, "removed": removed })))
 }
 
+// ---- Analyze endpoints (concept-cluster, NER, SCIP ingest) ----
+
+/// Why: cluster doc-comment themes for a set of file contents without coupling
+/// to the search daemon's chunker. Callers pass raw `&str` contents.
+/// What: lazily initialises a `FastEmbedder`, then runs `cluster_concepts_from_contents`.
+/// Returns 503 if the embedder cannot be initialised (e.g. model download fails).
+/// Test: `tests::concept_cluster_handler_responds` smoke-tests the handler
+/// shape with an empty contents list (which short-circuits before embedding).
+#[derive(Deserialize)]
+pub struct ConceptClusterRequest {
+    /// Raw chunk source contents. Doc comments (`///` lines) are extracted
+    /// from each before clustering.
+    pub contents: Vec<String>,
+    /// Anchor filename used in emitted entity ids. Defaults to `"unknown"`.
+    #[serde(default)]
+    pub file: Option<String>,
+}
+
+async fn concept_cluster_handler(
+    State(state): State<Arc<AnalyzerAppState>>,
+    Json(req): Json<ConceptClusterRequest>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let file = req.file.as_deref().unwrap_or("unknown");
+    // Cheap short-circuit: when there are no contents, return an empty list
+    // without paying the embedder init cost.
+    if req.contents.is_empty() {
+        return Ok(Json(serde_json::json!({ "clusters": Vec::<()>::new() })));
+    }
+    let embedder = state.embedder().await?;
+    let refs: Vec<&str> = req.contents.iter().map(|s| s.as_str()).collect();
+    let clusters = cluster_concepts_from_contents(&refs, embedder.as_ref(), file).await;
+    Ok(Json(serde_json::json!({ "clusters": clusters })))
+}
+
+/// Why: surface natural-language phrases from doc comments via an optional
+/// ONNX NER model. Stays inert (returns empty) unless built with `--features ner`
+/// AND the model file is present at `~/.trusty-analyzer/models/ner.onnx`.
+/// What: builds a `NerExtractor`, optionally pre-extracts `///`/`//!` doc
+/// comments from `text` (when `extract_doc_comments_first` is true), and
+/// returns whatever entities the extractor produces.
+/// Test: `tests::ner_handler_responds` confirms the disabled path returns
+/// an empty entity list without erroring.
+#[derive(Deserialize)]
+pub struct NerRequest {
+    /// Text to run NER over. When `extract_doc_comments_first` is true, this
+    /// is treated as raw source and `///` / `//!` lines are pulled out first.
+    pub text: String,
+    /// Anchor filename for the emitted entities.
+    #[serde(default)]
+    pub file: Option<String>,
+    /// When `true`, pre-process `text` through `extract_doc_comments` before
+    /// running NER. Default `false` — callers usually pre-extract themselves.
+    #[serde(default)]
+    pub extract_doc_comments_first: bool,
+}
+
+async fn ner_handler(
+    State(_state): State<Arc<AnalyzerAppState>>,
+    Json(req): Json<NerRequest>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let file = req.file.as_deref().unwrap_or("unknown");
+    let extractor = NerExtractor::try_load();
+    let doc_text = if req.extract_doc_comments_first {
+        extract_doc_comments(&req.text)
+    } else {
+        req.text
+    };
+    let entities = extractor.extract(&doc_text, file);
+    Ok(Json(serde_json::json!({
+        "enabled": extractor.is_enabled(),
+        "entities": entities,
+    })))
+}
+
+/// Why: accept SCIP-derived entity references/edges from CI pipelines and
+/// emit the materialised `RawEntity` / edge representation the analyzer's KG
+/// layer consumes. Keeps the parsing concern (SCIP protobuf decode) out of
+/// the daemon — callers do the decode and POST the resolved refs.
+/// What: builds a `ScipIndex` via `from_refs` and returns its entities and
+/// edges as JSON.
+/// Test: `tests::scip_ingest_handler_responds` exercises the round-trip with
+/// a single ref + edge.
+#[derive(Deserialize)]
+pub struct ScipIngestRequest {
+    #[serde(default)]
+    pub refs: Vec<ScipEntityRef>,
+    #[serde(default)]
+    pub edges: Vec<ScipEdge>,
+}
+
+#[derive(Serialize)]
+struct ScipEdgeOut {
+    from: String,
+    kind: EdgeKind,
+    to: String,
+}
+
+async fn scip_ingest_handler(
+    State(_state): State<Arc<AnalyzerAppState>>,
+    Json(req): Json<ScipIngestRequest>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    let idx = ScipIndex::from_refs(req.refs, req.edges);
+    let edges: Vec<ScipEdgeOut> = idx
+        .edges()
+        .iter()
+        .map(|(from, kind, to)| ScipEdgeOut {
+            from: from.clone(),
+            kind: kind.clone(),
+            to: to.clone(),
+        })
+        .collect();
+    Ok(Json(serde_json::json!({
+        "entities": idx.entities(),
+        "edges": edges,
+    })))
+}
+
 // Suppress unused import warnings while the analyzer surface stabilizes.
 #[allow(dead_code)]
 fn _unused_marker() {
@@ -287,5 +440,62 @@ mod tests {
         let state = Arc::new(AnalyzerAppState::new(None, None));
         let Json(resp) = health_handler(State(state)).await;
         assert_eq!(resp.status, "ok");
+    }
+
+    #[tokio::test]
+    async fn concept_cluster_handler_responds_to_empty_input() {
+        // Empty contents short-circuits before the embedder is initialised,
+        // so this test runs cleanly without a fastembed model download.
+        let state = Arc::new(AnalyzerAppState::new(None, None));
+        let req = ConceptClusterRequest {
+            contents: vec![],
+            file: Some("x.rs".into()),
+        };
+        let Json(resp) = concept_cluster_handler(State(state), Json(req))
+            .await
+            .expect("handler must not error on empty input");
+        assert_eq!(resp["clusters"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn ner_handler_responds_with_disabled_extractor() {
+        // No ner.onnx in the test env → extractor is disabled and the handler
+        // returns an empty entity list with `enabled: false`.
+        let state = Arc::new(AnalyzerAppState::new(None, None));
+        let req = NerRequest {
+            text: "/// async runtime hint\nfn f() {}".into(),
+            file: Some("x.rs".into()),
+            extract_doc_comments_first: true,
+        };
+        let Json(resp) = ner_handler(State(state), Json(req))
+            .await
+            .expect("handler must not error");
+        assert_eq!(resp["enabled"], serde_json::json!(false));
+        assert_eq!(resp["entities"], serde_json::json!([]));
+    }
+
+    #[tokio::test]
+    async fn scip_ingest_handler_responds() {
+        let state = Arc::new(AnalyzerAppState::new(None, None));
+        let req = ScipIngestRequest {
+            refs: vec![ScipEntityRef {
+                symbol: "rust-analyzer cargo foo/Bar#".into(),
+                display_name: "Bar".into(),
+                file: "src/bar.rs".into(),
+                start_line: 10,
+                end_line: 20,
+                is_definition: true,
+            }],
+            edges: vec![ScipEdge {
+                from_symbol: "rust-analyzer cargo foo/A#".into(),
+                to_symbol: "rust-analyzer cargo foo/Bar#".into(),
+                kind: EdgeKind::UsesType,
+            }],
+        };
+        let Json(resp) = scip_ingest_handler(State(state), Json(req))
+            .await
+            .expect("handler must not error");
+        assert_eq!(resp["entities"].as_array().unwrap().len(), 1);
+        assert_eq!(resp["edges"].as_array().unwrap().len(), 1);
     }
 }

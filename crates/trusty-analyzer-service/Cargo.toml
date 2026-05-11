@@ -9,6 +9,8 @@ repository = "https://github.com/bobmatnyc/trusty-analyzer"
 [dependencies]
 trusty-analyzer-core = { version = "0.1.0", path = "../trusty-analyzer-core" }
 trusty-common = { workspace = true }
+trusty-contracts = { workspace = true }
+trusty-embedder = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
