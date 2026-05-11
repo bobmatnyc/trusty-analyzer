@@ -25,7 +25,7 @@ clap = { version = "4", features = ["derive", "env"] }
 trusty-common = { version = "0.1.2", features = ["axum-server"] }
 trusty-contracts = "0.1.0"
 trusty-embedder = "0.1.1"
-redb = "2.6"
+redb = "4.1"
 sha2 = "0.10"
 dirs = "5"
 fs4 = { version = "0.8", features = ["sync"] }
