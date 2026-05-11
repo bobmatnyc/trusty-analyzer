@@ -26,7 +26,7 @@ trusty-common = { version = "0.1.2", features = ["axum-server"] }
 trusty-contracts = "0.1.0"
 trusty-embedder = "0.1.1"
 redb = "2.6"
-sha2 = "0.10"
+sha2 = "0.11"
 dirs = "5"
 fs4 = { version = "0.8", features = ["sync"] }
 ndarray = "0.15"
